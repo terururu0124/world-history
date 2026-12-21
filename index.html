@@ -37,6 +37,8 @@
       <div id="snapinfo"></div>
     </div>
     <div id="maptools">
+      <div class="modeseg" id="modeseg" title="地図の表示"><button data-mode="simple">シンプル</button><button data-mode="real">リアル</button></div>
+      <label class="tint" title="勢力の色の濃さ">色<input type="range" id="tint" min="0" max="70" value="22"></label>
       <button data-z="in" title="拡大">＋</button>
       <button data-z="out" title="縮小">－</button>
       <button data-z="home" title="全体を表示">⌂</button>
@@ -44,6 +46,14 @@
       <label class="tog"><input type="checkbox" id="tg-pins" checked><span>出来事</span></label>
     </div>
     <div id="tip" hidden></div>
+    <div id="storybar" hidden>
+      <div class="sb-l"><span class="sb-k">ストーリー</span><b id="sb-name"></b><span id="sb-chap"></span></div>
+      <div class="sb-r"><span id="sb-n"></span>
+        <button id="sb-prev" title="前の出来事（←）">⟨ 前へ</button><button id="sb-next" title="次の出来事（→）">次へ ⟩</button>
+        <button id="sb-play">▶ 自動再生</button><button id="sb-list">章の一覧</button><button id="sb-exit" title="ストーリーを終える（Esc）">× 終了</button>
+      </div>
+    </div>
+    <div class="credit">衛星画像：NASA Blue Marble</div>
     <div id="loading">地図を読み込み中…</div>
   </section>
 
@@ -51,7 +61,7 @@
     <div class="tabs" role="tablist">
       <button role="tab" data-tab="event" class="on">出来事</button>
       <button role="tab" data-tab="same">同時代</button>
-      <button role="tab" data-tab="series">流れ</button>
+      <button role="tab" data-tab="series">ストーリー</button>
       <button role="tab" data-tab="dict">用語・人物</button>
     </div>
     <div id="pane-event" class="pane on"></div>
@@ -85,8 +95,12 @@
       <li>キーボード：← → で前後の出来事、スペースで再生・停止、/ で検索。</li>
       <li>地図：ドラッグで移動、ホイールで拡大。国や勢力にマウスを重ねると名前が出ます。</li>
     </ul>
+    <h3>表示の切り替え</h3>
+    <p>地図右上の「シンプル／リアル」で表示を切り替えられます。リアル表示では NASA の衛星画像「Blue Marble（地形と海底の起伏つき）」の上に勢力の範囲を重ねます。「色」のつまみで勢力の色の濃さを変えられます。衛星画像は現代の地形・植生なので、昔の海岸線や森林とは違う場所があります。</p>
+    <h3>ストーリーモード</h3>
+    <p>上の「ストーリー」からテーマを選ぶと、年表・地図・解説がそのストーリーの出来事だけになります。章ごとに順番にたどったり、自動再生したりできます。地図では、そのストーリーの主役の国・勢力が強調されます。Esc キーで終了します。</p>
     <h3>地図データについて</h3>
-    <p>国境・勢力範囲は <a href="https://github.com/aourednik/historical-basemaps" target="_blank" rel="noopener">historical-basemaps</a>（André Ourednik ほか、GPL-3.0）を軽量化して使っています。地図は約60の時点のものしかないため、その間の年では「直前の時点」の地図を表示します（地図の左上に何年時点の地図かを表示しています）。境界線はおおよその目安で、研究上の通説と異なる部分もあります。海岸線は <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener">Natural Earth</a>（パブリックドメイン）です。国名の日本語訳はこのサイトで付けたもので、訳のない勢力は英語のまま表示しています。</p>
+    <p>国境・勢力範囲は <a href="https://github.com/aourednik/historical-basemaps" target="_blank" rel="noopener">historical-basemaps</a>（André Ourednik ほか、GPL-3.0）を軽量化して使っています。地図は約60の時点のものしかないため、その間の年では「直前の時点」の地図を表示します（地図の左上に何年時点の地図かを表示しています）。境界線はおおよその目安で、研究上の通説と異なる部分もあります。海岸線は <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener">Natural Earth</a>（パブリックドメイン）です。リアル表示の衛星画像は NASA Earth Observatory「Blue Marble: Shaded Relief and Bathymetry」（NASA GIBS、FreeTiler 配布のタイルを使用。NASA のオープンデータ方針により自由に利用可）をこのサイトの図法に変換したものです。国名の日本語訳はこのサイトで付けたもので、訳のない勢力は英語のまま表示しています。</p>
     <h3>内容について</h3>
     <p>出来事・用語・人物の解説は高校世界史程度の範囲で書いています。年代は一般的な説に合わせ、説が分かれるものは本文にその旨を書いています。</p>
     <p class="small">ライブラリ：D3.js（ISC）、topojson-client（ISC）。ライセンス文は LICENSES フォルダにあります。</p>
@@ -105,7 +119,9 @@
 <script src="data/events-early.js"></script>
 <script src="data/events-modern.js"></script>
 <script src="data/events-japan.js"></script>
+<script src="data/events-stories.js"></script>
 <script src="js/util.js"></script>
+<script src="js/story.js"></script>
 <script src="js/map.js"></script>
 <script src="js/timeline.js"></script>
 <script src="js/panel.js"></script>

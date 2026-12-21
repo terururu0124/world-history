@@ -8,6 +8,11 @@
   const cache = new Map();
   let landFeature = null, pins = [], selectedId = null;
   let showLabels = true, showPins = true;
+  // リアル表示（衛星画像）
+  let cv = null, ctx = null, relief = null, reliefLoading = null, mode = "simple", rasterRaf = 0;
+  const imgs = new Map();
+  // ストーリーで強調する勢力
+  let focus = null;
 
   const PALETTES = {
     paper: ["#d8a47c", "#c9b36a", "#a7bd79", "#84b198", "#7daebd", "#92a2cd", "#ae94c7", "#cc97b2", "#d3907d", "#bca386",
@@ -36,6 +41,10 @@
     gPol = gZoom.append("g").attr("class", "polities");
     gPins = gZoom.append("g").attr("class", "pins");
     gLabels = svg.append("g").attr("class", "labels");
+    cv = document.createElement("canvas");
+    cv.id = "relief";
+    svgEl.parentNode.insertBefore(cv, svgEl);
+    ctx = cv.getContext("2d");
 
     zoom = d3.zoom().scaleExtent([1, 40])
       .on("zoom", ev => {
@@ -43,6 +52,7 @@
         gZoom.attr("transform", T);
         updatePinSizes();
         scheduleLabels();
+        scheduleRaster();
         hideTip();
       });
     svg.call(zoom).on("dblclick.zoom", null);
@@ -61,6 +71,9 @@
     const box = svg.node().parentNode.getBoundingClientRect();
     W = Math.max(300, box.width); H = Math.max(200, box.height);
     svg.attr("width", W).attr("height", H).attr("viewBox", `0 0 ${W} ${H}`);
+    const dpr = window.devicePixelRatio || 1;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    cv.style.width = W + "px"; cv.style.height = H + "px";
     proj = d3.geoNaturalEarth1().fitExtent([[8, 8], [W - 8, H - 8]], { type: "Sphere" });
     path = d3.geoPath(proj);
     zoom.translateExtent([[-W * 0.25, -H * 0.25], [W * 1.25, H * 1.25]]).extent([[0, 0], [W, H]]);
@@ -72,6 +85,92 @@
     if (cur) drawPolities(cur.key, false);
     drawPins();
     scheduleLabels();
+    scheduleRaster();
+  }
+
+  /* ---------- リアル表示：衛星画像タイル ---------- */
+  M.setMode = async function (m) {
+    mode = m === "real" ? "real" : "simple";
+    svg.node().parentNode.classList.toggle("real", mode === "real");
+    if (mode === "real") {
+      if (!relief) {
+        reliefLoading = reliefLoading || fetch("data/relief/meta.json").then(r => r.json()).then(j => {
+          relief = j;
+          relief.levels.forEach(l => (l.set = new Set(l.tiles)));
+        });
+        await reliefLoading;
+      }
+    }
+    scheduleRaster();
+  };
+  M.mode = () => mode;
+  function scheduleRaster() {
+    if (rasterRaf) return;
+    rasterRaf = requestAnimationFrame(() => { rasterRaf = 0; drawRaster(); });
+  }
+  function tileImg(L, key) {
+    const k = L + "/" + key;
+    let im = imgs.get(k);
+    if (im) return im;
+    im = new Image();
+    im.decoding = "async";
+    im.onload = () => { im.ok = true; scheduleRaster(); };
+    im.src = "data/relief/" + k + ".webp";
+    imgs.set(k, im);
+    if (imgs.size > 500) { // 古いものから捨てる
+      for (const [kk, v] of imgs) { if (!kk.startsWith("0/")) { imgs.delete(kk); break; } }
+    }
+    return im;
+  }
+  function drawRaster() {
+    if (!ctx) return;
+    const dpr = window.devicePixelRatio || 1;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    if (mode !== "real" || !relief || !proj) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.imageSmoothingQuality = "high";
+    const s = proj.scale(), [tx, ty] = proj.translate();
+    const need = s * K * dpr;
+    let Lmax = relief.levels.length - 1, L = Lmax;
+    for (let i = 0; i < relief.levels.length; i++) if (relief.levels[i].s >= need * 0.8) { L = i; break; }
+    const levels = L > 0 ? [0, L] : [0];
+    const TS = relief.tile;
+    for (const li of levels) {
+      const lv = relief.levels[li], f = s / lv.s;
+      // 画面の範囲 → タイル番号
+      const u = sx => lv.w / 2 + ((sx - T.x) / K - tx) / f;
+      const v = sy => lv.h / 2 + ((sy - T.y) / K - ty) / f;
+      const c0 = Math.max(0, Math.floor(u(0) / TS)), c1 = Math.min(lv.cols - 1, Math.floor(u(W) / TS));
+      const r0 = Math.max(0, Math.floor(v(0) / TS)), r1 = Math.min(lv.rows - 1, Math.floor(v(H) / TS));
+      const size = TS * f * K;
+      for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+        const key = c + "_" + r;
+        if (!lv.set.has(key)) continue;
+        const im = tileImg(li, key);
+        if (!im.ok) continue;
+        const x = K * (tx + f * (c * TS - lv.w / 2)) + T.x;
+        const y = K * (ty + f * (r * TS - lv.h / 2)) + T.y;
+        ctx.drawImage(im, x, y, size + 0.6, size + 0.6);
+      }
+    }
+  }
+
+  /* ---------- ストーリーの勢力強調 ---------- */
+  M.setFocus = function (re) {
+    focus = re ? new RegExp(re) : null;
+    applyFocus();
+    scheduleLabels();
+  };
+  function isFocus(d) {
+    if (!focus) return false;
+    const p = d.p;
+    return focus.test(d.name) || (p.SUBJECTO && focus.test(p.SUBJECTO)) || (p.PARTOF && focus.test(p.PARTOF));
+  }
+  function applyFocus() {
+    if (!gPol) return;
+    gPol.classed("focusing", !!focus);
+    gPol.selectAll("g.snap path").classed("fc", d => isFocus(d)).classed("dim", d => !!focus && !isFocus(d));
   }
 
   /* 年 → その年以前で最も新しい地図の時点 */
@@ -150,6 +249,7 @@
         WH.emit("polity", { name: d.name, ja: d.ja, group: d.group, lonlat: ll });
       });
     if (animate) g.style("opacity", 0).transition().duration(350).style("opacity", 1);
+    applyFocus();
     gPins.raise();
     scheduleLabels();
   }
@@ -192,12 +292,17 @@
     gLabels.selectAll("*").remove();
     if (!showLabels || !feats.length) return;
     // 左上の年表示・右上のボタンの下には置かない
-    const placed = [[0, 0, 260, 170], [W - 100, 0, W, 245]];
-    const list = feats.filter(d => d.name && d.a > 0).sort((a, b) => b.a - a.a);
+    const placed = [[0, 0, 260, 170], [W - 140, 0, W, 300]];
+    const selPin = showPins && pins.find(p => p.e.id === selectedId);
+    if (selPin) {
+      const [px, py] = T.apply(proj(selPin.e.at)), pw = selPin.e.t.length * 13.5;
+      placed.push([px - pw / 2 - 4, py - 30, px + pw / 2 + 4, py + 10]);
+    }
+    const list = feats.filter(d => d.name && d.a > 0).map(d => (d.fc = isFocus(d), d)).sort((a, b) => (b.fc - a.fc) || (b.a - a.a));
     let n = 0;
     for (const d of list) {
       const sa = d.a * K * K;
-      if (sa < 700) break;
+      if (sa < (d.fc ? 120 : 700)) { if (d.fc) continue; break; }
       if (!d.ja && sa < 2600) continue; // 日本語名のない小さな勢力は、拡大したときだけ
       const txt = d.ja || d.name;
       const fs = Math.max(9.5, Math.min(17, Math.sqrt(sa) * 0.075));
@@ -208,7 +313,7 @@
       if (placed.some(q => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1])) continue;
       placed.push(b);
       gLabels.append("text").attr("x", x).attr("y", y).attr("dy", "0.35em")
-        .attr("class", d.ja ? "lab" : "lab en").style("font-size", fs + "px").text(txt);
+        .attr("class", (d.ja ? "lab" : "lab en") + (d.fc ? " fc" : "")).style("font-size", fs + "px").text(txt);
       if (++n > 140) break;
     }
     // 選択中の出来事の名前

@@ -4,7 +4,7 @@
   const P = WH.panel = {};
   const $ = s => document.querySelector(s);
   let termIdx = {}, personIdx = {}, byId = {}, sorted = [];
-  let dictFilter = "all", dictQuery = "", dictStack = [], seriesOpen = null;
+  let dictFilter = "all", dictQuery = "", dictStack = [];
 
   P.init = function (evs) {
     sorted = evs;
@@ -37,7 +37,13 @@
   P.showEvent = function (e, opts) {
     const pane = $("#pane-event");
     const refs = WH.refs(e);
-    let h = `<article class="ev">
+    const sid = WH.ST.cur && WH.seriesOf(e).includes(WH.ST.cur) ? WH.ST.cur : null;
+    let h = `<article class="ev">`;
+    if (sid) {
+      const L = WH.ST.events(sid), i = L.indexOf(e), C = WH.ST.chapters(sid), ci = WH.ST.chapterIdx(sid, e.y);
+      h += `<div class="ev-chap"><a data-st-overview>${WH.esc(WH.ST.def(sid).name)}</a>${ci >= 0 ? `<span>第${ci + 1}章 ${WH.esc(C[ci].t)}</span>` : ""}<span class="n">${i + 1} / ${L.length}</span></div>`;
+    }
+    h += `
       <div class="ev-year">${WH.fmtRange(e)}</div>
       <h2 class="ev-title">${WH.esc(e.t)}</h2>
       <div class="tags">${tagHtml(e)}</div>
@@ -54,19 +60,21 @@
       if (refs.terms.length) h += `<div class="refrow"><span class="refh">語句</span>${refs.terms.map(k => `<a class="chip term${TERMS[k] ? "" : " missing"}" data-term="${WH.esc(k)}">${WH.esc(k)}</a>`).join("")}</div>`;
       h += `</div>`;
     }
-    for (const sid of WH.seriesOf(e)) {
-      const s = WH.series(sid); if (!s) continue;
+    const sids = WH.seriesOf(e).slice().sort((a, b) => (b === sid) - (a === sid));
+    for (const sid2 of sids) {
+      const s = WH.series(sid2); if (!s) continue;
+      const sid = sid2;
       const list = sorted.filter(x => WH.seriesOf(x).includes(sid));
       const i = list.findIndex(x => x.id === e.id);
       const prev = list[i - 1], next = list[i + 1];
-      h += `<div class="ev-series"><div class="sh"><span class="refh">流れ</span><a class="slink" data-series="${sid}">${WH.esc(s.name)}</a><span class="sc">${i + 1} / ${list.length}</span></div>
+      h += `<div class="ev-series${sid === WH.ST.cur ? " active" : ""}"><div class="sh"><span class="refh">ストーリー</span><a class="slink" data-st-enter="${sid}" title="このストーリーで見る">${WH.esc(s.name)}</a><span class="sc">${i + 1} / ${list.length}</span></div>
         <div class="snav">${prev ? `<button data-ev="${prev.id}">← ${WH.esc(prev.t)}</button>` : "<span></span>"}${next ? `<button data-ev="${next.id}">${WH.esc(next.t)} →</button>` : "<span></span>"}</div></div>`;
     }
     // 同じ地域の前後
     const reg = sorted.filter(x => x.r === e.r);
     const ri = reg.findIndex(x => x.id === e.id);
     const near = reg.slice(Math.max(0, ri - 2), ri).concat(reg.slice(ri + 1, ri + 3));
-    if (near.length) h += `<div class="ev-near"><div class="refh">${WH.esc(WH.region(e.r).name)}の前後の出来事</div><ul class="evlist">${near.map(x => evItem(x)).join("")}</ul></div>`;
+    if (near.length && !WH.ST.cur) h += `<div class="ev-near"><div class="refh">${WH.esc(WH.region(e.r).name)}の前後の出来事</div><ul class="evlist">${near.map(x => evItem(x)).join("")}</ul></div>`;
     if (e.at) h += `<button class="btn-fly" data-fly="${e.id}">地図でこの場所を見る</button>`;
     h += `</article>`;
     pane.innerHTML = h;
@@ -113,25 +121,33 @@
     $("#pane-same").innerHTML = h;
   };
 
-  /* ---------- 流れ ---------- */
-  function renderSeriesList() {
+  /* ---------- ストーリー ---------- */
+  function chapLabel(c) { return `${WH.fmtYear(c.from)}〜${WH.fmtYear(c.to)}`; }
+  function renderSeriesList(curEventId) {
     const pane = $("#pane-series");
-    if (seriesOpen) {
-      const s = WH.series(seriesOpen);
-      const list = sorted.filter(e => WH.seriesOf(e).includes(seriesOpen));
-      pane.innerHTML = `<div class="series">
-        <button class="back" data-sback>← 流れの一覧</button>
-        <h2 class="ev-title">${WH.esc(s.name)}</h2><p class="muted">${WH.esc(s.d)}（${list.length}件）</p>
-        <ol class="evlist num">${list.map(e => evItem(e)).join("")}</ol></div>`;
+    const sid = WH.ST.cur;
+    if (sid) {
+      const s = WH.ST.def(sid), L = WH.ST.events(sid), C = WH.ST.chapters(sid);
+      const curE = curEventId && L.find(e => e.id === curEventId);
+      const ci = curE ? WH.ST.chapterIdx(sid, curE.y) : -1;
+      let h = `<div class="story"><div class="st-k">ストーリー</div><h2 class="ev-title">${WH.esc(s.name)}</h2><p class="muted">${WH.esc(s.d)}（${L.length}件・${C.length}章）</p>`;
+      if (s.intro) h += `<ul class="ev-body">${s.intro.map(line => { const m = line.match(/^([^｜]{1,8})｜(.*)$/); return m ? `<li><span class="lbl">${WH.esc(m[1])}</span><span class="txt">${WH.markup(m[2])}</span></li>` : `<li><span class="txt">${WH.markup(line)}</span></li>`; }).join("")}</ul>`;
+      h += `<div class="st-actions"><button class="primary" data-st-start>${curE ? "▶ 続きから" : "▶ 最初から見る"}</button><button data-st-auto>自動で再生</button><button data-st-exit>ストーリーを終える</button></div>`;
+      C.forEach((c, k) => {
+        const E = L.filter(e => WH.ST.chapterIdx(sid, e.y) === k);
+        h += `<div class="chap${k === ci ? " cur" : ""}"><div class="chh"><span class="chn">第${k + 1}章</span><b>${WH.esc(c.t)}</b></div><div class="chy">${chapLabel(c)}</div>${c.d ? `<p>${WH.esc(c.d)}</p>` : ""}<ol class="evlist">${E.map(e => evItem(e, e.id === curEventId ? " now" : "")).join("")}</ol></div>`;
+      });
+      pane.innerHTML = h + `</div>`;
       return;
     }
-    pane.innerHTML = `<div class="series"><p class="muted">テーマごとに出来事を順番にたどれます。出来事の画面の「流れ」から前後へ進むこともできます。</p>
+    pane.innerHTML = `<div class="series"><p class="muted">テーマを選ぶと、年表・地図・解説がそのストーリーの出来事だけになり、章ごとに順番にたどれます（ストーリーモード）。</p>
       <ul class="slist">${SERIES.map(s => {
-        const n = sorted.filter(e => WH.seriesOf(e).includes(s.id)).length;
-        return `<li data-series="${s.id}" class="${n ? "" : "empty"}"><b>${WH.esc(s.name)}</b><span class="n">${n}件</span><span class="d">${WH.esc(s.d)}</span></li>`;
+        const n = WH.ST.events(s.id).length, c = WH.ST.chapters(s.id).length;
+        return `<li data-st-enter="${s.id}" class="${n ? "" : "empty"}"><b>${WH.esc(s.name)}</b><span class="n">${n}件・${c}章</span><span class="d">${WH.esc(s.d)}</span></li>`;
       }).join("")}</ul></div>`;
   }
-  P.openSeries = function (id) { seriesOpen = id; renderSeriesList(); P.tab("series"); $("#pane-series").scrollTop = 0; };
+  P.renderStory = function (curEventId) { renderSeriesList(curEventId); };
+  P.openSeries = function () { renderSeriesList(); P.tab("series"); $("#pane-series").scrollTop = 0; };
 
   /* ---------- 用語・人物 ---------- */
   function dictEntries() {
@@ -206,7 +222,7 @@
   function hidePop() { const p = pop(); if (p) p.hidden = true; }
 
   function onDocClick(ev) {
-    const t = ev.target.closest("[data-term],[data-person],[data-ev],[data-series],[data-df],[data-dback],[data-sback],[data-fly],[data-open-term],[data-open-person],[data-popx]");
+    const t = ev.target.closest("[data-term],[data-person],[data-ev],[data-series],[data-df],[data-dback],[data-sback],[data-fly],[data-open-term],[data-open-person],[data-popx],[data-st-enter],[data-st-start],[data-st-auto],[data-st-exit],[data-st-overview]");
     if (!t) {
       if (!ev.target.closest("#pop")) hidePop();
       return;
@@ -217,8 +233,12 @@
     if (d.openPerson) { P.openDict("person", d.openPerson); return; }
     if (d.ev) { hidePop(); WH.emit("select", d.ev); return; }
     if (d.fly) { WH.emit("fly", d.fly); return; }
-    if (d.series) { P.openSeries(d.series); return; }
-    if (d.sback != null) { seriesOpen = null; renderSeriesList(); return; }
+    if (d.stEnter) { WH.emit("storyEnter", d.stEnter); return; }
+    if (d.stStart != null) { WH.emit("storyStart"); return; }
+    if (d.stAuto != null) { WH.emit("storyAuto"); return; }
+    if (d.stExit != null) { WH.emit("storyExit"); return; }
+    if (d.stOverview != null) { renderSeriesList(WH.ST.selId); P.tab("series"); return; }
+    if (d.series) { P.openSeries(); return; }
     if (d.df) { dictFilter = d.df; renderDict(); return; }
     if (d.dback != null) { dictStack.pop(); renderDict(); return; }
     const inDictList = t.closest(".dlist");

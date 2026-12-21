@@ -29,6 +29,34 @@ window.NAMES_JA_YEAR = {
 };
 
 window.NAMES_JA = {
+  /* ---------- 先史 ---------- */
+  "Alluvial Lowland Mesolithic Hunter-Foragers": "低地の狩猟採集民（中石器時代）",
+  "Coastal and Woodland Mesolithic Hunter-Foragers": "沿岸・森林の狩猟採集民（中石器時代）",
+  "Highland Mesolithic Hunter-Foragers": "高地の狩猟採集民（中石器時代）",
+  "Steppe Mesolithic Hunter-Foragers": "草原の狩猟採集民（中石器時代）",
+  "Levantine Corridor (Neolithic Farmers)": "レヴァントの初期農耕民",
+  "Neolithic Farmers": "新石器時代の農耕民",
+  "Okhotsk culture": "オホーツク海沿岸の文化",
+  "Ubaid": "ウバイド文化",
+  "Naquada I": "ナカダ文化",
+  "Funnel-Beaker": "漏斗状ビーカー文化",
+  "Norte Chico": "ノルテ・チコ（カラル）",
+  "Valdivia": "バルディビア文化",
+  "Dimini": "ディミニ文化",
+  "Ghassul": "ガッスール文化",
+  "Kelteminar": "ケルテミナル文化",
+  "Kelteminar culture": "ケルテミナル文化",
+  "Narva": "ナルヴァ文化",
+  "Early combware": "櫛目文土器文化（初期）",
+  "Stentinello culture": "ステンティネッロ文化",
+  "La Almagra culture": "ラ・アルマグラ文化",
+  "Volga-Kamm": "ヴォルガ＝カマ文化",
+  "Amuq D": "アムク文化",
+  "Massachusetts Bay": "マサチューセッツ湾植民地",
+  "Virginia": "ヴァージニア植民地",
+  "South Carolina": "サウスカロライナ植民地",
+  "British American colonies": "イギリス領北アメリカ植民地",
+
   /* ---------- 古代オリエント・地中海 ---------- */
   "Egypt": "エジプト",
   "Ur": "ウル（シュメール）",

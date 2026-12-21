@@ -6,6 +6,7 @@
   let W = 800, H = 190, IW = 700, T = d3.zoomIdentity, zoom;
   const GUT = 136, AX = 24, ERA_H = 15, TOP = AX + ERA_H + 5;
   let events = [], year = 0, selectedId = null, laneH = 14;
+  let lanes = REGIONS, bands = null; // bands: 章（ストーリー中）。null なら時代区分
 
   const X = y => GUT + T.applyX(WH.base(y) * IW);
   const Y = x => WH.base.invert(T.invertX(x - GUT) / IW);
@@ -49,7 +50,7 @@
     W = Math.max(300, box.width); H = Math.max(120, box.height);
     IW = W - GUT - 8;
     svg.attr("width", W).attr("height", H);
-    laneH = Math.max(11, (H - TOP - 4) / REGIONS.length);
+    laneH = Math.max(11, Math.min(34, (H - TOP - 4) / lanes.length));
     zoom.extent([[GUT, 0], [W, H]]).translateExtent([[0, 0], [IW, H]]);
     svg.select("#tlclip rect").attr("x", GUT).attr("y", 0).attr("width", IW + 8).attr("height", H);
     scrub.attr("x", GUT).attr("y", 0).attr("width", IW + 8).attr("height", AX + ERA_H);
@@ -59,13 +60,20 @@
 
   function drawLanes() {
     gLanes.selectAll("*").remove();
-    REGIONS.forEach((r, i) => {
+    lanes.forEach((r, i) => {
       const y = TOP + i * laneH;
       gLanes.append("rect").attr("class", "lane" + (i % 2 ? " odd" : "")).attr("x", 0).attr("y", y).attr("width", W).attr("height", laneH);
       gLanes.append("text").attr("class", "lane-name").attr("x", GUT - 8).attr("y", y + laneH / 2).attr("dy", "0.35em").text(r.name);
     });
   }
-  const laneY = id => { const i = REGIONS.findIndex(r => r.id === id); return TOP + Math.max(0, i) * laneH + laneH / 2; };
+  const laneY = id => { const i = lanes.findIndex(r => r.id === id); return TOP + Math.max(0, i) * laneH + laneH / 2; };
+
+  /* ストーリー用：表示する地域の列と、章の帯 */
+  TL.setLanes = function (ids) {
+    lanes = ids ? REGIONS.filter(r => ids.includes(r.id)) : REGIONS;
+    resize();
+  };
+  TL.setBands = function (b) { bands = b; draw(); };
 
   TL.setEvents = function (list) { events = list.slice().sort((a, b) => a.y - b.y); draw(); };
   TL.setYear = function (y) { year = y; drawCursor(); };
@@ -97,14 +105,15 @@
   }
 
   function drawEras() {
-    const d = ERAS.map(e => ({ e, x0: X(e.from), x1: X(e.to) }));
+    const src = bands || ERAS.map(e => ({ id: e.id, name: e.name, from: e.from, to: e.to }));
+    const d = src.map(e => ({ e, x0: X(e.from), x1: X(e.to) }));
     const s = gEra.selectAll("g").data(d).join(en => { const g = en.append("g"); g.append("rect"); g.append("text"); return g; });
-    s.attr("class", (d, i) => "era era-" + d.e.id);
+    s.attr("class", (d, i) => "era era-" + d.e.id + (bands ? " ch" + (d.e.cur ? " cur" : "") : ""));
     s.select("rect").attr("x", d => Math.max(GUT, d.x0)).attr("y", AX).attr("height", ERA_H)
       .attr("width", d => Math.max(0, Math.min(W, d.x1) - Math.max(GUT, d.x0)));
     s.select("text").attr("y", AX + ERA_H / 2).attr("dy", "0.35em")
       .attr("x", d => (Math.max(GUT, d.x0) + Math.min(W, d.x1)) / 2)
-      .text(d => (Math.min(W, d.x1) - Math.max(GUT, d.x0) > 54 ? d.e.name : ""));
+      .text(d => { const w = Math.min(W, d.x1) - Math.max(GUT, d.x0); if (w < 40) return ""; const n = Math.floor(w / 11); return d.e.name.length > n ? d.e.name.slice(0, Math.max(1, n - 1)) + "…" : d.e.name; });
   }
 
   function drawAxis() {
@@ -135,7 +144,8 @@
 
   function drawMarks() {
     const [y0, y1] = [Y(GUT - 20), Y(W + 20)];
-    const vis = events.filter(e => (e.y2 != null ? e.y2 : e.y) >= y0 && e.y <= y1);
+    const laneIds = new Set(lanes.map(l => l.id));
+    const vis = events.filter(e => laneIds.has(e.r) && (e.y2 != null ? e.y2 : e.y) >= y0 && e.y <= y1);
     const s = gMarks.selectAll("g.m").data(vis, d => d.id);
     s.exit().remove();
     const en = s.enter().append("g").attr("class", "m");
@@ -170,8 +180,8 @@
     for (const d of order) {
       const x = X(d.y), lane = d.r;
       const k = d.k || 2;
-      if (k === 3 && d.id !== selectedId) continue;
-      if (k === 2 && T.k < 3 && d.id !== selectedId) continue;
+      if (k === 3 && !bands && d.id !== selectedId) continue;
+      if (k === 2 && T.k < 3 && !bands && d.id !== selectedId) continue;
       if (x < GUT + 2) continue;
       const w = Math.min(d.t.length, 16) * 10 + 8;
       const box = [x + 6, x + 6 + w];

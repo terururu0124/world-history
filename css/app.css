@@ -314,3 +314,83 @@ footer#tl { border-top: 1px solid var(--line); background: var(--bg2); display: 
   .brand-ja { display: none; }
   .legend { display: none; }
 }
+
+/* ---------- リアル表示（衛星画像） ---------- */
+#relief { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 0; }
+#map { position: relative; z-index: 1; }
+#mapwrap.real { background: #04070d; }
+#mapwrap.real #map .sphere { fill: transparent; }
+#mapwrap.real #map .land { display: none; }
+#mapwrap.real #map .graticule { stroke: rgba(255, 255, 255, .06); }
+#mapwrap.real #map .polities path {
+  fill-opacity: var(--real-tint, .22); stroke: rgba(255, 238, 205, .62); stroke-width: .7;
+}
+#mapwrap.real #map .polities path.hl { fill-opacity: calc(var(--real-tint, .22) + .25); stroke: #fff; stroke-width: 1.5; }
+#mapwrap.real #map .lab { fill: #fff6e2; stroke: rgba(10, 8, 4, .72); stroke-width: 3.2px; }
+#mapwrap.real #map .lab.en { fill: #e9e2d2; }
+#mapwrap.real #map .pinlab { fill: #fff; stroke: rgba(0, 0, 0, .75); }
+#mapwrap.real .pin .dot { stroke: #fff; }
+#mapwrap.real #yearbig { color: #fff8ea; text-shadow: 0 1px 10px rgba(0, 0, 0, .9), 0 0 2px rgba(0, 0, 0, .9); }
+#mapwrap.real #erainfo { color: #eadfc8; text-shadow: 0 1px 6px rgba(0, 0, 0, .9); }
+#mapwrap.real #snapinfo { background: rgba(10, 12, 16, .65); color: #e8e1d2; border-color: rgba(255, 255, 255, .18); }
+.credit { position: absolute; right: 8px; bottom: 6px; font-size: 10.5px; color: rgba(255, 255, 255, .7); text-shadow: 0 0 4px #000; pointer-events: none; display: none; z-index: 2; }
+#mapwrap.real .credit { display: block; }
+.modeseg { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--bg2); }
+#maptools .modeseg button { width: auto; height: 28px; border: 0; border-radius: 0; padding: 0 10px; font-size: 12px; background: none; }
+#maptools .modeseg button.on { background: var(--accent); color: var(--bg2); }
+.tint { display: none; align-items: center; gap: 6px; font-size: 12px; background: var(--bg2); border: 1px solid var(--line); padding: 4px 8px; border-radius: 6px; }
+.tint input { width: 90px; accent-color: var(--accent); }
+#mapwrap.real .tint { display: flex; }
+
+/* ---------- ストーリーの勢力強調 ---------- */
+#map .polities.focusing path.dim { fill-opacity: .22; }
+#map .polities.focusing path.fc { fill-opacity: .95; stroke: var(--accent); stroke-width: 1.6; }
+#mapwrap.real #map .polities.focusing path.dim { fill-opacity: .05; stroke-opacity: .35; }
+#mapwrap.real #map .polities.focusing path.fc { fill-opacity: .42; stroke: #ffd27a; stroke-width: 1.8; }
+#map .lab.fc { fill: var(--accent); font-weight: 800; }
+#mapwrap.real #map .lab.fc { fill: #ffd27a; }
+
+/* ---------- ストーリーモード ---------- */
+#eras .stories-btn { margin-left: 10px; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+#eras .stories-btn:hover { background: var(--accent); color: var(--bg2); }
+#storybar {
+  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 14px;
+  background: var(--bg2); border: 1px solid var(--accent); border-radius: 10px; padding: 7px 8px 7px 14px; box-shadow: var(--shadow);
+  max-width: calc(100% - 24px); white-space: nowrap;
+}
+#storybar[hidden] { display: none; }
+.sb-l { display: flex; align-items: baseline; gap: 10px; min-width: 0; overflow: hidden; }
+.sb-k { font-size: 11px; font-weight: 700; color: var(--bg2); background: var(--accent); padding: 1px 7px; border-radius: 9px; letter-spacing: .08em; }
+.sb-l b { font-family: var(--font-head); font-size: 15px; }
+#sb-chap { font-size: 12.5px; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; }
+.sb-r { display: flex; align-items: center; gap: 5px; }
+#sb-n { font-size: 12px; color: var(--ink3); margin-right: 4px; font-variant-numeric: tabular-nums; }
+.sb-r button { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 5px 9px; font-size: 12.5px; }
+.sb-r button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.sb-r button:disabled { opacity: .4; cursor: default; }
+#sb-next { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+#timeline .era.ch rect { fill: color-mix(in srgb, var(--accent) 10%, var(--bg2)); }
+#timeline .era.ch:nth-child(odd) rect { fill: color-mix(in srgb, var(--accent) 18%, var(--bg2)); }
+#timeline .era.ch.cur rect { fill: var(--accent); }
+#timeline .era.ch.cur text { fill: var(--bg2); }
+#timeline .era.ch text { letter-spacing: .02em; }
+body.in-story #timeline .lane-name { font-weight: 700; }
+.ev-chap { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; font-size: 12px; color: var(--ink2); margin-bottom: 8px; padding-bottom: 7px; border-bottom: 1px solid var(--line2); }
+.ev-chap a { color: var(--accent); font-weight: 700; cursor: pointer; font-family: var(--font-head); font-size: 13px; }
+.ev-chap .n { margin-left: auto; color: var(--ink3); }
+.ev-series.active { border-color: var(--accent); }
+.story .st-k { font-size: 11px; font-weight: 700; color: var(--accent); letter-spacing: .12em; }
+.st-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 16px; }
+.st-actions button { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 7px 12px; font-size: 13px; }
+.st-actions button.primary { background: var(--accent); border-color: var(--accent); color: var(--bg2); font-weight: 700; }
+.st-actions button:hover { border-color: var(--accent); }
+.chap { border-left: 3px solid var(--line); padding: 2px 0 4px 12px; margin: 0 0 14px; }
+.chap.cur { border-left-color: var(--accent); }
+.chh { display: flex; gap: 8px; align-items: baseline; }
+.chn { font-size: 11.5px; font-weight: 700; color: var(--accent); white-space: nowrap; }
+.chh b { font-family: var(--font-head); font-size: 16px; }
+.chy { font-size: 11.5px; color: var(--ink3); margin: 1px 0 3px; }
+.chap p { font-size: 13px; color: var(--ink2); margin: 2px 0 4px; line-height: 1.65; }
+/* 地図の上に重ねる部品（衛星画像のキャンバス・SVGより前面） */
+#mapinfo, #maptools, #loading { z-index: 3; }
+#tip { z-index: 7; }
