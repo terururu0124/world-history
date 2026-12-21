@@ -1,0 +1,277 @@
+/* 世界地図：年ごとの勢力図、出来事のピン、国名ラベル */
+(function (WH) {
+  "use strict";
+  const M = WH.map = {};
+  let svg, gZoom, gSphere, gLand, gPol, gPins, gLabels, zoom, proj, path;
+  let W = 800, H = 500, K = 1, T = d3.zoomIdentity;
+  let snapIndex = [], cur = null, curYear = null, feats = [], loadingKey = null;
+  const cache = new Map();
+  let landFeature = null, pins = [], selectedId = null;
+  let showLabels = true, showPins = true;
+
+  const PALETTES = {
+    paper: ["#d8a47c", "#c9b36a", "#a7bd79", "#84b198", "#7daebd", "#92a2cd", "#ae94c7", "#cc97b2", "#d3907d", "#bca386",
+      "#9db6a2", "#c6bf8c", "#a5bfce", "#cfa79e", "#b5a7cd", "#a0c298", "#d6b98a", "#8fb4b0"],
+    night: ["#8a5a3c", "#7d6c30", "#5f7a3a", "#3f6f58", "#3c6878", "#4b5c8c", "#6a4f86", "#864d6c", "#8c4a3c", "#74604a",
+      "#56705e", "#7a7446", "#4f6e80", "#80544c", "#655a86", "#4f7a48", "#8a7044", "#3f6e6a"]
+  };
+  M.palette = "paper";
+
+  function groupOf(p) {
+    const s = p.SUBJECTO;
+    if (s && s !== p.NAME && !/^\d+$|^\(|^\s*$/.test(s)) return s.trim();
+    return (p.NAME || "").trim();
+  }
+  function colorOf(p) {
+    const pal = PALETTES[M.palette];
+    return pal[WH.hash(groupOf(p)) % pal.length];
+  }
+
+  M.init = async function (svgEl) {
+    svg = d3.select(svgEl);
+    const root = svg.append("g");
+    gZoom = root.append("g").attr("class", "zoomlayer");
+    gSphere = gZoom.append("g");
+    gLand = gZoom.append("g").attr("class", "land");
+    gPol = gZoom.append("g").attr("class", "polities");
+    gPins = gZoom.append("g").attr("class", "pins");
+    gLabels = svg.append("g").attr("class", "labels");
+
+    zoom = d3.zoom().scaleExtent([1, 40])
+      .on("zoom", ev => {
+        T = ev.transform; K = T.k;
+        gZoom.attr("transform", T);
+        updatePinSizes();
+        scheduleLabels();
+        hideTip();
+      });
+    svg.call(zoom).on("dblclick.zoom", null);
+
+    const [idx, land] = await Promise.all([
+      fetch("data/maps/index.json").then(r => r.json()),
+      fetch("data/land.json").then(r => r.json())
+    ]);
+    snapIndex = idx;
+    landFeature = topojson.feature(land, land.objects.land);
+    resize();
+    window.addEventListener("resize", debounce(resize, 150));
+  };
+
+  function resize() {
+    const box = svg.node().parentNode.getBoundingClientRect();
+    W = Math.max(300, box.width); H = Math.max(200, box.height);
+    svg.attr("width", W).attr("height", H).attr("viewBox", `0 0 ${W} ${H}`);
+    proj = d3.geoNaturalEarth1().fitExtent([[8, 8], [W - 8, H - 8]], { type: "Sphere" });
+    path = d3.geoPath(proj);
+    zoom.translateExtent([[-W * 0.25, -H * 0.25], [W * 1.25, H * 1.25]]).extent([[0, 0], [W, H]]);
+    gSphere.selectAll("*").remove();
+    gSphere.append("path").attr("class", "sphere").attr("d", path({ type: "Sphere" }));
+    gSphere.append("path").attr("class", "graticule").attr("d", path(d3.geoGraticule10()));
+    gLand.selectAll("*").remove();
+    gLand.append("path").attr("d", path(landFeature));
+    if (cur) drawPolities(cur.key, false);
+    drawPins();
+    scheduleLabels();
+  }
+
+  /* 年 → その年以前で最も新しい地図の時点 */
+  M.snapFor = function (year) {
+    let s = snapIndex[0];
+    for (const x of snapIndex) { if (x.y <= year) s = x; else break; }
+    return s;
+  };
+
+  M.setYear = async function (year) {
+    curYear = year;
+    const s = M.snapFor(year);
+    if (!s) return;
+    if (cur && cur.key === s.f) {
+      for (const d of feats) d.ja = WH.jaName(d.name, year);
+      scheduleLabels(); return s;
+    }
+    loadingKey = s.f;
+    const data = await load(s.f);
+    if (loadingKey !== s.f) return s; // 途中で別の年に変わった
+    cur = { key: s.f, y: s.y, data };
+    drawPolities(s.f, true);
+    WH.emit("snap", s);
+    return s;
+  };
+
+  async function load(key) {
+    if (cache.has(key)) return cache.get(key);
+    document.getElementById("loading").classList.add("on");
+    try {
+      const t = await fetch("data/maps/" + key + ".json").then(r => r.json());
+      const obj = t.objects[Object.keys(t.objects)[0]];
+      const fc = topojson.feature(t, obj);
+      fc.features = fc.features.filter(f => f.geometry && f.geometry.coordinates && f.geometry.coordinates.length);
+      for (const f of fc.features) fixWinding(f);
+      cache.set(key, fc);
+      return fc;
+    } finally {
+      document.getElementById("loading").classList.remove("on");
+    }
+  }
+  /* 向きが逆の多角形（地球全体を塗ってしまう）を直す */
+  function fixWinding(f) {
+    const g = f.geometry;
+    const fixPoly = rings => { if (d3.geoArea({ type: "Polygon", coordinates: rings }) > 2 * Math.PI) rings.forEach(r => r.reverse()); };
+    if (g.type === "Polygon") fixPoly(g.coordinates);
+    else if (g.type === "MultiPolygon") g.coordinates.forEach(fixPoly);
+  }
+
+  function drawPolities(key, animate) {
+    const fc = cache.get(key);
+    feats = fc.features.map(f => {
+      const p = f.properties;
+      // ラベル位置：一番大きな多角形の重心
+      let big = f.geometry, bigA = 0;
+      if (f.geometry.type === "MultiPolygon") {
+        for (const c of f.geometry.coordinates) {
+          const g = { type: "Polygon", coordinates: c }, a = path.area(g);
+          if (a > bigA) { bigA = a; big = g; }
+        }
+      } else bigA = path.area(f);
+      const c = path.centroid(big);
+      return { f, p, name: (p.NAME || "").trim(), ja: WH.jaName((p.NAME || "").trim(), curYear), group: groupOf(p), c, a: bigA, d: path(f) };
+    });
+    const old = gPol.selectAll("g.snap");
+    if (animate) old.attr("class", "old").transition().duration(350).style("opacity", 0).remove();
+    else old.remove();
+    const g = gPol.append("g").attr("class", "snap");
+    g.selectAll("path").data(feats).join("path")
+      .attr("d", d => d.d)
+      .attr("fill", d => colorOf(d.p))
+      .on("mousemove", (ev, d) => showTip(ev, d))
+      .on("mouseleave", () => { hideTip(); hoverGroup(null); })
+      .on("click", (ev, d) => {
+        const ll = proj.invert(T.invert(d3.pointer(ev, svg.node())));
+        WH.emit("polity", { name: d.name, ja: d.ja, group: d.group, lonlat: ll });
+      });
+    if (animate) g.style("opacity", 0).transition().duration(350).style("opacity", 1);
+    gPins.raise();
+    scheduleLabels();
+  }
+
+  M.recolor = function () {
+    if (!gPol) return;
+    gPol.selectAll("g.snap path").attr("fill", d => colorOf(d.p));
+  };
+
+  /* ツールチップ */
+  const tip = () => document.getElementById("tip");
+  function showTip(ev, d) {
+    const t = tip();
+    const ja = d.ja || d.name;
+    const grp = d.group && d.group !== d.name ? (WH.jaName(d.group, curYear) || d.group) : "";
+    t.innerHTML = `<b>${WH.esc(ja)}</b>` + (d.ja && d.ja !== d.name ? `<span class="en">${WH.esc(d.name)}</span>` : "") +
+      (grp ? `<span class="sub">支配・帰属：${WH.esc(grp)}</span>` : "");
+    t.hidden = false;
+    const box = svg.node().getBoundingClientRect();
+    const x = ev.clientX - box.left, y = ev.clientY - box.top;
+    t.style.left = Math.min(x + 14, W - t.offsetWidth - 6) + "px";
+    t.style.top = Math.min(y + 14, H - t.offsetHeight - 6) + "px";
+    hoverGroup(d.group);
+  }
+  function hideTip() { const t = tip(); if (t) t.hidden = true; }
+  let hovered = null;
+  function hoverGroup(g) {
+    if (g === hovered) return;
+    hovered = g;
+    gPol.selectAll("g.snap path").classed("hl", d => g != null && d.group === g);
+  }
+
+  /* 国名ラベル（画面座標で描く） */
+  let labelRaf = 0;
+  function scheduleLabels() {
+    if (labelRaf) return;
+    labelRaf = requestAnimationFrame(() => { labelRaf = 0; drawLabels(); });
+  }
+  function drawLabels() {
+    gLabels.selectAll("*").remove();
+    if (!showLabels || !feats.length) return;
+    // 左上の年表示・右上のボタンの下には置かない
+    const placed = [[0, 0, 260, 170], [W - 100, 0, W, 245]];
+    const list = feats.filter(d => d.name && d.a > 0).sort((a, b) => b.a - a.a);
+    let n = 0;
+    for (const d of list) {
+      const sa = d.a * K * K;
+      if (sa < 700) break;
+      if (!d.ja && sa < 2600) continue; // 日本語名のない小さな勢力は、拡大したときだけ
+      const txt = d.ja || d.name;
+      const fs = Math.max(9.5, Math.min(17, Math.sqrt(sa) * 0.075));
+      const w = (d.ja ? txt.length * fs : txt.length * fs * 0.52) + 4, h = fs + 2;
+      const [x, y] = T.apply(d.c);
+      if (x < -w || x > W + w || y < -h || y > H + h) continue;
+      const b = [x - w / 2, y - h / 2, x + w / 2, y + h / 2];
+      if (placed.some(q => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1])) continue;
+      placed.push(b);
+      gLabels.append("text").attr("x", x).attr("y", y).attr("dy", "0.35em")
+        .attr("class", d.ja ? "lab" : "lab en").style("font-size", fs + "px").text(txt);
+      if (++n > 140) break;
+    }
+    // 選択中の出来事の名前
+    const sel = pins.find(p => p.e.id === selectedId);
+    if (sel && showPins) {
+      const [x, y] = T.apply(proj(sel.e.at));
+      gLabels.append("text").attr("class", "pinlab").attr("x", x).attr("y", y - 14).text(sel.e.t);
+    }
+  }
+
+  /* 出来事のピン */
+  M.setPins = function (events, selId) {
+    pins = events.filter(e => e.at).map(e => ({ e }));
+    selectedId = selId;
+    drawPins();
+    scheduleLabels();
+  };
+  function drawPins() {
+    if (!proj) return;
+    const data = showPins ? pins : pins.filter(p => p.e.id === selectedId);
+    const sel = gPins.selectAll("g.pin").data(data, d => d.e.id);
+    sel.exit().remove();
+    const en = sel.enter().append("g").attr("class", "pin");
+    en.append("circle").attr("class", "ring");
+    en.append("circle").attr("class", "dot");
+    en.on("click", (ev, d) => { ev.stopPropagation(); WH.emit("select", d.e.id); })
+      .on("mousemove", (ev, d) => {
+        const t = tip();
+        t.innerHTML = `<b>${WH.esc(d.e.t)}</b><span class="sub">${WH.fmtRange(d.e)}</span>`;
+        t.hidden = false;
+        const box = svg.node().getBoundingClientRect();
+        t.style.left = Math.min(ev.clientX - box.left + 14, W - t.offsetWidth - 6) + "px";
+        t.style.top = Math.min(ev.clientY - box.top + 14, H - t.offsetHeight - 6) + "px";
+      })
+      .on("mouseleave", hideTip);
+    const all = en.merge(sel);
+    all.attr("class", d => "pin th-" + d.e.th + (d.e.id === selectedId ? " sel" : ""))
+      .attr("transform", d => { const p = proj(d.e.at); return `translate(${p[0]},${p[1]})`; });
+    all.filter(d => d.e.id === selectedId).raise();
+    updatePinSizes();
+  }
+  function updatePinSizes() {
+    const s = 1 / K;
+    gPins.selectAll("g.pin").each(function (d) {
+      const g = d3.select(this), big = d.e.id === selectedId, r = (big ? 7 : d.e.k === 1 ? 5.2 : 4.2) * s;
+      g.select(".dot").attr("r", r).attr("stroke-width", 1.4 * s);
+      g.select(".ring").attr("r", r * 2.1).attr("stroke-width", 1.6 * s);
+    });
+  }
+
+  /* 指定の地点へ移動 */
+  M.flyTo = function (lonlat, k, dur) {
+    if (!lonlat || !proj) return;
+    const p = proj(lonlat);
+    k = Math.max(1, Math.min(40, k || 4));
+    const t = d3.zoomIdentity.translate(W / 2, H / 2).scale(k).translate(-p[0], -p[1]);
+    svg.transition().duration(dur == null ? 900 : dur).call(zoom.transform, t);
+  };
+  M.zoomBy = function (f) { svg.transition().duration(300).call(zoom.scaleBy, f); };
+  M.home = function () { svg.transition().duration(700).call(zoom.transform, d3.zoomIdentity); };
+  M.setShowLabels = function (v) { showLabels = v; scheduleLabels(); };
+  M.setShowPins = function (v) { showPins = v; drawPins(); scheduleLabels(); };
+  M.current = function () { return cur; };
+
+  function debounce(f, ms) { let t; return () => { clearTimeout(t); t = setTimeout(f, ms); }; }
+})(window.WH);

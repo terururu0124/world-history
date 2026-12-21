@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ja" data-theme="paper">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>世界史アトラス</title>
+<meta name="description" content="世界地図と年表を見ながら世界史を学ぶサイト">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700;800&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header id="top">
+  <div class="brand" title="世界史アトラス">
+    <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 16h26M16 3c-5 4-5 22 0 26M16 3c5 4 5 22 0 26" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+    <span class="brand-ja">世界史アトラス</span>
+  </div>
+  <nav id="eras" aria-label="時代"></nav>
+  <div class="top-right">
+    <div class="search">
+      <input id="q" type="search" placeholder="出来事・用語・人物を検索（/）" autocomplete="off">
+      <div id="qres" class="qres" hidden></div>
+    </div>
+    <button id="btn-theme" class="icon-btn" title="表示テーマを切り替え">◐</button>
+    <button id="btn-about" class="icon-btn" title="このサイトについて">?</button>
+  </div>
+</header>
+
+<main id="main">
+  <section id="mapwrap">
+    <svg id="map" role="img" aria-label="世界地図"></svg>
+    <div id="mapinfo">
+      <div id="yearbig">—</div>
+      <div id="erainfo"></div>
+      <div id="snapinfo"></div>
+    </div>
+    <div id="maptools">
+      <button data-z="in" title="拡大">＋</button>
+      <button data-z="out" title="縮小">－</button>
+      <button data-z="home" title="全体を表示">⌂</button>
+      <label class="tog"><input type="checkbox" id="tg-labels" checked><span>国名</span></label>
+      <label class="tog"><input type="checkbox" id="tg-pins" checked><span>出来事</span></label>
+    </div>
+    <div id="tip" hidden></div>
+    <div id="loading">地図を読み込み中…</div>
+  </section>
+
+  <aside id="panel">
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="event" class="on">出来事</button>
+      <button role="tab" data-tab="same">同時代</button>
+      <button role="tab" data-tab="series">流れ</button>
+      <button role="tab" data-tab="dict">用語・人物</button>
+    </div>
+    <div id="pane-event" class="pane on"></div>
+    <div id="pane-same" class="pane"></div>
+    <div id="pane-series" class="pane"></div>
+    <div id="pane-dict" class="pane"></div>
+  </aside>
+</main>
+
+<footer id="tl">
+  <div class="tl-bar">
+    <button id="btn-play" class="icon-btn" title="再生（スペース）">▶</button>
+    <button id="btn-prev" class="icon-btn" title="前の出来事（←）">⟨</button>
+    <button id="btn-next" class="icon-btn" title="次の出来事（→）">⟩</button>
+    <div class="legend" id="legend"></div>
+    <div class="tl-hint">ドラッグで移動・ホイールで拡大縮小・上部の目盛りで年を選ぶ</div>
+  </div>
+  <svg id="timeline"></svg>
+</footer>
+
+<div id="pop" class="pop" hidden></div>
+
+<div id="about" class="modal" hidden>
+  <div class="modal-box">
+    <button class="modal-x" data-close>×</button>
+    <h2>このサイトについて</h2>
+    <p>世界地図と年表を同時に見ながら、世界史の流れを学ぶためのサイトです。年表の出来事を選ぶと、地図がその年の勢力図に切り替わり、場所へ移動します。本文中の<span class="lk term">下線つきの語句</span>や<span class="lk person">人物名</span>は、クリックすると解説が開きます。</p>
+    <h3>操作</h3>
+    <ul>
+      <li>年表：ドラッグで左右に移動、ホイールで拡大・縮小。上の目盛り部分をクリック・ドラッグすると年が変わります。</li>
+      <li>キーボード：← → で前後の出来事、スペースで再生・停止、/ で検索。</li>
+      <li>地図：ドラッグで移動、ホイールで拡大。国や勢力にマウスを重ねると名前が出ます。</li>
+    </ul>
+    <h3>地図データについて</h3>
+    <p>国境・勢力範囲は <a href="https://github.com/aourednik/historical-basemaps" target="_blank" rel="noopener">historical-basemaps</a>（André Ourednik ほか、GPL-3.0）を軽量化して使っています。地図は約60の時点のものしかないため、その間の年では「直前の時点」の地図を表示します（地図の左上に何年時点の地図かを表示しています）。境界線はおおよその目安で、研究上の通説と異なる部分もあります。海岸線は <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener">Natural Earth</a>（パブリックドメイン）です。国名の日本語訳はこのサイトで付けたもので、訳のない勢力は英語のまま表示しています。</p>
+    <h3>内容について</h3>
+    <p>出来事・用語・人物の解説は高校世界史程度の範囲で書いています。年代は一般的な説に合わせ、説が分かれるものは本文にその旨を書いています。</p>
+    <p class="small">ライブラリ：D3.js（ISC）、topojson-client（ISC）。ライセンス文は LICENSES フォルダにあります。</p>
+  </div>
+</div>
+
+<script src="js/lib/d3.min.js"></script>
+<script src="js/lib/topojson-client.min.js"></script>
+<script src="data/names-ja.js"></script>
+<script src="data/meta.js"></script>
+<script src="data/events-ancient.js"></script>
+<script src="data/events-rome.js"></script>
+<script src="data/events-asia.js"></script>
+<script src="data/events-islam.js"></script>
+<script src="data/events-medieval.js"></script>
+<script src="data/events-early.js"></script>
+<script src="data/events-modern.js"></script>
+<script src="data/events-japan.js"></script>
+<script src="js/util.js"></script>
+<script src="js/map.js"></script>
+<script src="js/timeline.js"></script>
+<script src="js/panel.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
