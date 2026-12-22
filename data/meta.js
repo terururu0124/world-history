@@ -15,9 +15,12 @@ window.PEOPLE = {};
  *   s   : 流れ（SERIES の id）。複数なら配列
  *   b   : 本文（行の配列）。「見出し｜本文」で行頭に小見出し。
  *         [[語句]] は用語、{{人名}} は人物へのリンク。[[語句|表示]] で表示を変えられる
+ *   nt  : 年代についての注（説が分かれる場合など。任意）
+ *   ms  : 表示する地図の時点の年（data/maps/index.json の y。省略時はいちばん近い時点）
+ *   pl  : 地図で強調する勢力の名前（地図データの英語名の正規表現。省略時は at を含む勢力）
  * 用語の書式  "語句": { r:"よみ", d:"説明", en:"原語など（任意）" }
  * 人物の書式  "人名": { f:"正式名・別名", l:[生年, 没年], role:"肩書き", d:"説明" }
- *   生没年が不明なら null、在位などは d に書く
+ *   生没年が不明なら null、在位などは d に書く。生没年がはっきりしないときは lc:1（「ごろ」を付ける）
  */
 window.WH_ADD = function (o) {
   if (o.events) EVENTS.push(...o.events);
@@ -26,16 +29,15 @@ window.WH_ADD = function (o) {
 };
 
 window.REGIONS = [
-  { id: "gl", name: "世界" },
-  { id: "eu", name: "ヨーロッパ" },
-  { id: "me", name: "西アジア・北アフリカ" },
-  { id: "sa", name: "南アジア" },
-  { id: "ca", name: "内陸アジア" },
-  { id: "ea", name: "東アジア" },
-  { id: "jp", name: "日本" },
-  { id: "se", name: "東南アジア" },
-  { id: "af", name: "アフリカ" },
-  { id: "am", name: "南北アメリカ" }
+  { id: "eu", name: "ヨーロッパ", short: "欧" },
+  { id: "me", name: "西アジア・北アフリカ", short: "西ア" },
+  { id: "sa", name: "南アジア", short: "南ア" },
+  { id: "ca", name: "内陸アジア", short: "内ア" },
+  { id: "ea", name: "東アジア", short: "東ア" },
+  { id: "jp", name: "日本", short: "日" },
+  { id: "se", name: "東南アジア", short: "東南" },
+  { id: "af", name: "アフリカ", short: "アフ" },
+  { id: "am", name: "南北アメリカ", short: "米" }
 ];
 
 window.THEMES = [

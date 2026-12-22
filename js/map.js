@@ -13,6 +13,9 @@
   const imgs = new Map();
   // ストーリーで強調する勢力
   let focus = null;
+  // 選んだ出来事に関係する勢力（場所から自動で判定、または指定の正規表現）
+  let evFocus = null, evMain = null; // { at:[lon,lat], re:RegExp|null }
+  let gRoutes, gOver, routes = [], overlays = [], hatchEl = d3.select(null);
 
   const PALETTES = {
     paper: ["#d8a47c", "#c9b36a", "#a7bd79", "#84b198", "#7daebd", "#92a2cd", "#ae94c7", "#cc97b2", "#d3907d", "#bca386",
@@ -39,7 +42,17 @@
     gSphere = gZoom.append("g");
     gLand = gZoom.append("g").attr("class", "land");
     gPol = gZoom.append("g").attr("class", "polities");
+    gOver = gZoom.append("g").attr("class", "overlays");
+    gRoutes = gZoom.append("g").attr("class", "routes");
     gPins = gZoom.append("g").attr("class", "pins");
+    const defs = svg.append("defs");
+    defs.append("marker").attr("id", "arrow").attr("viewBox", "0 0 10 10").attr("refX", 6).attr("refY", 5)
+      .attr("markerWidth", 5).attr("markerHeight", 5).attr("orient", "auto-start-reverse")
+      .append("path").attr("d", "M0,0 L10,5 L0,10 z").attr("class", "arrowhead");
+    const pat = hatchEl = defs.append("pattern").attr("id", "hatch").attr("patternUnits", "userSpaceOnUse").attr("width", 8).attr("height", 8)
+      .attr("patternTransform", "rotate(45)");
+    pat.append("rect").attr("width", 8).attr("height", 8).attr("class", "hatch-bg");
+    pat.append("line").attr("x1", 0).attr("y1", 0).attr("x2", 0).attr("y2", 8).attr("class", "hatch-line");
     gLabels = svg.append("g").attr("class", "labels");
     cv = document.createElement("canvas");
     cv.id = "relief";
@@ -49,6 +62,7 @@
     zoom = d3.zoom().scaleExtent([1, 40])
       .on("zoom", ev => {
         T = ev.transform; K = T.k;
+        hatchEl.attr("patternTransform", `rotate(45) scale(${(1 / K).toFixed(4)})`);
         gZoom.attr("transform", T);
         updatePinSizes();
         scheduleLabels();
@@ -83,6 +97,7 @@
     gLand.selectAll("*").remove();
     gLand.append("path").attr("d", path(landFeature));
     if (cur) drawPolities(cur.key, false);
+    drawRoutes(); drawOverlays();
     drawPins();
     scheduleLabels();
     scheduleRaster();
@@ -167,10 +182,71 @@
     const p = d.p;
     return focus.test(d.name) || (p.SUBJECTO && focus.test(p.SUBJECTO)) || (p.PARTOF && focus.test(p.PARTOF));
   }
+  /* 出来事の勢力：re があれば名前が合う勢力、なければ出来事の地点を含む勢力（同じ名前の飛び地も） */
+  function evTargets() {
+    if (!evFocus) return null;
+    if (evFocus.re) {
+      const L = feats.filter(d => evFocus.re.test(d.name));
+      return L.length ? { names: new Set(L.map(d => d.name)), main: L.slice().sort((a, b) => b.a - a.a)[0] } : null;
+    }
+    if (!evFocus.at) return null;
+    const find = p => feats.find(d => { try { return d3.geoContains(d.f, p); } catch (e) { return false; } });
+    // 海岸近くの地点は少しずらして探す（海岸線で切り抜いているため）
+    const [x, y] = evFocus.at, off = [[0, 0], [.35, 0], [-.35, 0], [0, .35], [0, -.35], [.35, .35], [-.35, .35], [.35, -.35], [-.35, -.35], [.8, 0], [-.8, 0], [0, .8], [0, -.8]];
+    for (const [dx, dy] of off) { const hit = find([x + dx, y + dy]); if (hit) return { names: new Set([hit.name]), main: hit }; }
+    return null;
+  }
   function applyFocus() {
     if (!gPol) return;
     gPol.classed("focusing", !!focus);
-    gPol.selectAll("g.snap path").classed("fc", d => isFocus(d)).classed("dim", d => !!focus && !isFocus(d));
+    const tg = evTargets();
+    evMain = tg ? tg.main : null;
+    for (const d of feats) d.ev = !!(tg && tg.names.has(d.name));
+    gPol.selectAll("g.snap path").classed("fc", d => isFocus(d)).classed("dim", d => !!focus && !isFocus(d) && !d.ev)
+      .classed("ev", d => d.ev);
+  }
+  /* 出来事の場所を含む勢力を強調（re を指定するとその勢力） */
+  M.setEventFocus = function (at, re) {
+    evFocus = at || re ? { at, re: re ? new RegExp(re) : null } : null;
+    applyFocus();
+    scheduleLabels();
+  };
+  M.eventPolity = function () {
+    return evMain ? (evMain.ja || evMain.name) : null;
+  };
+
+  /* ---------- 移動ルート ---------- */
+  M.setRoutes = function (list) { routes = list || []; drawRoutes(); };
+  function drawRoutes() {
+    if (!gRoutes || !path) return;
+    const sel = gRoutes.selectAll("g.route").data(routes, d => d.id);
+    sel.exit().remove();
+    const en = sel.enter().append("g").attr("class", "route");
+    en.append("path").attr("class", "r-under");
+    en.append("path").attr("class", "r-line");
+    const all = en.merge(sel);
+    all.style("--rc", d => d.color || "#e2572b");
+    all.each(function (d) {
+      const g = d3.select(this);
+      const segs = d.legs || [d.points];
+      const dd = segs.map(pts => path({ type: "LineString", coordinates: pts })).join("");
+      g.select(".r-under").attr("d", dd);
+      g.select(".r-line").attr("d", dd).attr("marker-end", "url(#arrow)");
+    });
+    gRoutes.raise(); gPins.raise();
+  }
+
+  /* ---------- 特別な地図（手作業で補った範囲） ---------- */
+  M.setOverlays = function (list) { overlays = list || []; drawOverlays(); };
+  function drawOverlays() {
+    if (!gOver || !path) return;
+    const sel = gOver.selectAll("path.ov").data(overlays, d => d.id);
+    sel.exit().remove();
+    sel.enter().append("path").attr("class", "ov").merge(sel).attr("d", d => {
+      if (!d._f) { d._f = { type: "Feature", geometry: JSON.parse(JSON.stringify(d.geo)) }; fixWinding(d._f); }
+      return path(d._f);
+    });
+    gOver.raise(); if (gRoutes) gRoutes.raise(); gPins.raise();
   }
 
   /* 年 → その年以前で最も新しい地図の時点 */
@@ -180,13 +256,26 @@
     return s;
   };
 
-  M.setYear = async function (year) {
+  /* 年にいちばん近い時点（前後どちらでも） */
+  M.snapNearest = function (year) {
+    let best = snapIndex[0];
+    for (const x of snapIndex) if (Math.abs(x.y - year) < Math.abs(best.y - year) || (Math.abs(x.y - year) === Math.abs(best.y - year) && x.y <= year)) best = x;
+    return best;
+  };
+  M.snapByYear = function (y) { return snapIndex.find(x => x.y === y); };
+  M.snapNeighbors = function (y) {
+    const i = snapIndex.findIndex(x => x.y === y);
+    return { prev: snapIndex[i - 1] || null, next: snapIndex[i + 1] || null };
+  };
+  M.snaps = () => snapIndex;
+  /* year：表示する年（国名の呼び方に使う）  snapY：表示する地図の時点（省略時は year 以前の最新） */
+  M.setYear = async function (year, snapY) {
     curYear = year;
-    const s = M.snapFor(year);
+    const s = snapY != null ? (M.snapByYear(snapY) || M.snapFor(year)) : M.snapFor(year);
     if (!s) return;
     if (cur && cur.key === s.f) {
       for (const d of feats) d.ja = WH.jaName(d.name, year);
-      scheduleLabels(); return s;
+      scheduleLabels(); WH.emit("snap", s); return s;
     }
     loadingKey = s.f;
     const data = await load(s.f);
@@ -298,7 +387,7 @@
       const [px, py] = T.apply(proj(selPin.e.at)), pw = selPin.e.t.length * 13.5;
       placed.push([px - pw / 2 - 4, py - 30, px + pw / 2 + 4, py + 10]);
     }
-    const list = feats.filter(d => d.name && d.a > 0).map(d => (d.fc = isFocus(d), d)).sort((a, b) => (b.fc - a.fc) || (b.a - a.a));
+    const list = feats.filter(d => d.name && d.a > 0).map(d => (d.fc = isFocus(d) || d.ev, d)).sort((a, b) => (b.fc - a.fc) || (b.a - a.a));
     let n = 0;
     for (const d of list) {
       const sa = d.a * K * K;
@@ -370,6 +459,25 @@
     const p = proj(lonlat);
     k = Math.max(1, Math.min(40, k || 4));
     const t = d3.zoomIdentity.translate(W / 2, H / 2).scale(k).translate(-p[0], -p[1]);
+    svg.transition().duration(dur == null ? 900 : dur).call(zoom.transform, t);
+  };
+  /* 形（ルートなど）全体が入るように移動する */
+  M.flyToGeo = function (geo, maxK, dur) {
+    if (!proj || !path) return;
+    // 多角形の向きをそろえてから範囲を測る（逆向きだと地球全体とみなされる）
+    const fix = g => {
+      if (!g) return g;
+      if (g.type === "GeometryCollection") return { type: g.type, geometries: g.geometries.map(fix) };
+      if (g.type === "Polygon" || g.type === "MultiPolygon") { const f = { type: "Feature", geometry: JSON.parse(JSON.stringify(g)) }; fixWinding(f); return f.geometry; }
+      return g;
+    };
+    const [[x0, y0], [x1, y1]] = path.bounds(fix(geo));
+    if (!isFinite(x0)) return;
+    const pad = 70, w = Math.max(20, x1 - x0), h = Math.max(20, y1 - y0);
+    // 地図の左上の年表示・下のボタンを避けて少し余白を多めに
+    const k = Math.max(1, Math.min(maxK || 8, (W - pad * 2) / w, (H - pad * 2 - 60) / h));
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const t = d3.zoomIdentity.translate(W / 2, H / 2 - 10).scale(k).translate(-cx, -cy);
     svg.transition().duration(dur == null ? 900 : dur).call(zoom.transform, t);
   };
   M.zoomBy = function (f) { svg.transition().duration(300).call(zoom.scaleBy, f); };

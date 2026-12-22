@@ -2,7 +2,7 @@
 <html lang="ja" data-theme="paper">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>世界史アトラス</title>
 <meta name="description" content="世界地図と年表を見ながら世界史を学ぶサイト">
 <link rel="icon" href="img/icon.svg" type="image/svg+xml">
@@ -34,8 +34,16 @@
     <div id="mapinfo">
       <div id="yearbig">—</div>
       <div id="erainfo"></div>
-      <div id="snapinfo"></div>
+      <div id="snapbox">
+        <button id="snap-prev" title="ひとつ前の時点の地図にする">◀</button>
+        <span id="snapinfo"></span>
+        <button id="snap-next" title="ひとつ後の時点の地図にする">▶</button>
+        <button id="snap-auto" hidden title="年に合わせた地図に戻す">自動に戻す</button>
+      </div>
+      <div id="snapwarn" hidden></div>
+      <div id="evpol" hidden></div>
     </div>
+    <div id="maplegend" hidden></div>
     <div id="maptools">
       <div class="modeseg" id="modeseg" title="地図の表示"><button data-mode="simple">シンプル</button><button data-mode="real">リアル</button></div>
       <label class="tint" title="勢力の色の濃さ">色<input type="range" id="tint" min="0" max="70" value="22"></label>
@@ -46,11 +54,15 @@
       <label class="tog"><input type="checkbox" id="tg-pins" checked><span>出来事</span></label>
     </div>
     <div id="tip" hidden></div>
-    <div id="storybar" hidden>
-      <div class="sb-l"><span class="sb-k">ストーリー</span><b id="sb-name"></b><span id="sb-chap"></span></div>
-      <div class="sb-r"><span id="sb-n"></span>
-        <button id="sb-prev" title="前の出来事（←）">⟨ 前へ</button><button id="sb-next" title="次の出来事（→）">次へ ⟩</button>
-        <button id="sb-play">▶ 自動再生</button><button id="sb-list">章の一覧</button><button id="sb-exit" title="ストーリーを終える（Esc）">× 終了</button>
+    <div id="navbar">
+      <div class="nb-ctx"><span class="nb-k" id="nb-k">年表</span><b id="nb-name"></b><span id="nb-chap"></span></div>
+      <div class="nb-mid">
+        <button id="nb-prev" title="前の出来事（←）">⟨ 前へ</button><span id="nb-n"></span><button id="nb-next" title="次の出来事（→）">次へ ⟩</button>
+      </div>
+      <div class="nb-r">
+        <button id="nb-play" title="再生・停止（スペース）">▶ 国境の変化</button>
+        <button id="nb-list" class="st-only">章の一覧</button>
+        <button id="nb-exit" class="st-only" title="ストーリーを終える（Esc）">× 終了</button>
       </div>
     </div>
     <div class="credit">衛星画像：NASA Blue Marble</div>
@@ -60,24 +72,21 @@
   <aside id="panel">
     <div class="tabs" role="tablist">
       <button role="tab" data-tab="event" class="on">出来事</button>
-      <button role="tab" data-tab="same">同時代</button>
       <button role="tab" data-tab="series">ストーリー</button>
       <button role="tab" data-tab="dict">用語・人物</button>
+      <button role="tab" data-tab="study">学習</button>
     </div>
     <div id="pane-event" class="pane on"></div>
-    <div id="pane-same" class="pane"></div>
     <div id="pane-series" class="pane"></div>
     <div id="pane-dict" class="pane"></div>
+    <div id="pane-study" class="pane"></div>
   </aside>
 </main>
 
 <footer id="tl">
   <div class="tl-bar">
-    <button id="btn-play" class="icon-btn" title="再生（スペース）">▶</button>
-    <button id="btn-prev" class="icon-btn" title="前の出来事（←）">⟨</button>
-    <button id="btn-next" class="icon-btn" title="次の出来事（→）">⟩</button>
     <div class="legend" id="legend"></div>
-    <div class="tl-hint">ドラッグで移動・ホイールで拡大縮小・上部の目盛りで年を選ぶ</div>
+    <div class="tl-hint">ドラッグで移動・ホイールで拡大縮小・上部の目盛りで年を選ぶ・「＋数字」で密集した出来事を拡大</div>
   </div>
   <svg id="timeline"></svg>
 </footer>
@@ -88,21 +97,26 @@
   <div class="modal-box">
     <button class="modal-x" data-close>×</button>
     <h2>このサイトについて</h2>
-    <p>世界地図と年表を同時に見ながら、世界史の流れを学ぶためのサイトです。年表の出来事を選ぶと、地図がその年の勢力図に切り替わり、場所へ移動します。本文中の<span class="lk term">下線つきの語句</span>や<span class="lk person">人物名</span>は、クリックすると解説が開きます。</p>
+    <p>世界地図と年表を同時に見ながら、世界史の流れを学ぶためのサイトです。年表の出来事を選ぶと、地図がその年に近い時点の勢力図に切り替わり、場所へ移動します。出来事のあった国・勢力は地図上で強調されます。本文中の<span class="lk term">下線つきの語句</span>や<span class="lk person">人物名</span>は、クリックすると解説が開きます。</p>
     <h3>操作</h3>
     <ul>
-      <li>年表：ドラッグで左右に移動、ホイールで拡大・縮小。上の目盛り部分をクリック・ドラッグすると年が変わります。</li>
-      <li>キーボード：← → で前後の出来事、スペースで再生・停止、/ で検索。</li>
-      <li>地図：ドラッグで移動、ホイールで拡大。国や勢力にマウスを重ねると名前が出ます。</li>
+      <li>地図の下の「前へ・次へ」（キーボードの ← →）で、出来事を順番にたどれます。</li>
+      <li>年表：ドラッグで左右に移動、ホイールで拡大・縮小。上の目盛り部分をクリック・ドラッグすると年が変わります。出来事のない地域の列は自動で隠れます。点が密集した所は「＋数字」にまとまり、クリックするとその期間を拡大します。</li>
+      <li>「▶ 国境の変化」（スペースキー）で、地図の時点を順に切り替えて国境の移り変わりを再生します。</li>
+      <li>/ で検索。ひらがなでも探せます（例：かえさる）。</li>
     </ul>
+    <h3>地図の時点</h3>
+    <p>地図データは約60の時点のものしかありません。出来事を選ぶと、その年にいちばん近い時点の地図を表示し、年の差が大きいときは地図の左上に注意を出します。◀ ▶ で前後の時点の地図に切り替えられます（「自動に戻す」で元に戻ります）。ローマの最大版図やウマイヤ朝の最大範囲など、地図データにない重要な時点は、斜線の範囲で手作業で補っています。航海や遠征を扱う出来事では、移動ルートを点線で表示します。</p>
     <h3>表示の切り替え</h3>
     <p>地図右上の「シンプル／リアル」で表示を切り替えられます。リアル表示では NASA の衛星画像「Blue Marble（地形と海底の起伏つき）」の上に勢力の範囲を重ねます。「色」のつまみで勢力の色の濃さを変えられます。衛星画像は現代の地形・植生なので、昔の海岸線や森林とは違う場所があります。</p>
     <h3>ストーリーモード</h3>
-    <p>上の「ストーリー」からテーマを選ぶと、年表・地図・解説がそのストーリーの出来事だけになります。章ごとに順番にたどったり、自動再生したりできます。地図では、そのストーリーの主役の国・勢力が強調されます。Esc キーで終了します。</p>
+    <p>上の「ストーリー」からテーマを選ぶと、年表・地図・解説がそのストーリーの出来事だけになります。章ごとに順番にたどったり、自動再生したりできます。各出来事には「前の出来事から」として、なぜその出来事が起きたのかをつなぐ一文がついています。地図では、そのストーリーの主役の国・勢力が強調されます。Esc キーで終了します。</p>
+    <h3>学習・ブックマーク</h3>
+    <p>「学習」タブでは、年号・どっちが先・並べ替え・用語・人物のクイズと、暗記カードで復習できます。範囲は時代・ストーリー・ブックマークで絞れます。出来事や語句の ☆ でブックマークでき、一度開いた出来事には ✓ がつきます（記録はこのブラウザの中だけに保存されます）。</p>
+    <h3>内容と出典について</h3>
+    <p>出来事・用語・人物の解説は高校世界史程度の範囲で書いています。年代は一般的な説に合わせています。主要な年号と人物の生没年は、Wikidata と日本語版ウィキペディアの記事と照合し、数え方や区切り方で説が分かれるもの（百年戦争の始まり、春秋・戦国の境目など）には「年代について」の注を付けました。生没年がはっきりしない人物には「ごろ」を付けています。各項目の「参考」から照合に使った記事を開けます（ウィキペディアは百科事典なので、さらに確かめたいときは教科書や専門書も見てください）。</p>
     <h3>地図データについて</h3>
-    <p>国境・勢力範囲は <a href="https://github.com/aourednik/historical-basemaps" target="_blank" rel="noopener">historical-basemaps</a>（André Ourednik ほか、GPL-3.0）を軽量化して使っています。地図は約60の時点のものしかないため、その間の年では「直前の時点」の地図を表示します（地図の左上に何年時点の地図かを表示しています）。境界線はおおよその目安で、研究上の通説と異なる部分もあります。海岸線は <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener">Natural Earth</a>（パブリックドメイン）です。リアル表示の衛星画像は NASA Earth Observatory「Blue Marble: Shaded Relief and Bathymetry」（NASA GIBS、FreeTiler 配布のタイルを使用。NASA のオープンデータ方針により自由に利用可）をこのサイトの図法に変換したものです。国名の日本語訳はこのサイトで付けたもので、訳のない勢力は英語のまま表示しています。</p>
-    <h3>内容について</h3>
-    <p>出来事・用語・人物の解説は高校世界史程度の範囲で書いています。年代は一般的な説に合わせ、説が分かれるものは本文にその旨を書いています。</p>
+    <p>国境・勢力範囲は <a href="https://github.com/aourednik/historical-basemaps" target="_blank" rel="noopener">historical-basemaps</a>（André Ourednik ほか、GPL-3.0）を軽量化し、海岸線で切り抜いて使っています。境界線はおおよその目安で、研究上の通説と異なる部分もあります。海岸線は <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener">Natural Earth</a>（パブリックドメイン）です。リアル表示の衛星画像は NASA Earth Observatory「Blue Marble: Shaded Relief and Bathymetry」（NASA GIBS、FreeTiler 配布のタイルを使用。NASA のオープンデータ方針により自由に利用可）をこのサイトの図法に変換したものです。国名の日本語訳はこのサイトで付けたもので、訳のない勢力は英語のまま表示しています。</p>
     <p class="small">ライブラリ：D3.js（ISC）、topojson-client（ISC）。ライセンス文は LICENSES フォルダにあります。</p>
   </div>
 </div>
@@ -120,11 +134,16 @@
 <script src="data/events-modern.js"></script>
 <script src="data/events-japan.js"></script>
 <script src="data/events-stories.js"></script>
+<script src="data/sources.js"></script>
+<script src="data/links.js"></script>
+<script src="data/routes.js"></script>
+<script src="data/overlays.js"></script>
 <script src="js/util.js"></script>
 <script src="js/story.js"></script>
 <script src="js/map.js"></script>
 <script src="js/timeline.js"></script>
 <script src="js/panel.js"></script>
+<script src="js/quiz.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

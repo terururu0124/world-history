@@ -95,6 +95,56 @@ window.WH = window.WH || {};
     set(k, v) { try { localStorage.setItem("wh." + k, JSON.stringify(v)); } catch (e) { } }
   };
 
+  /* 検索用の正規化：カタカナ→ひらがな、全角英数→半角、＝・空白などを除く */
+  WH.norm = function (s) {
+    return String(s || "").normalize("NFKC").toLowerCase()
+      .replace(/[\u30a1-\u30f6]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60))
+      .replace(/[=＝・･\s　\-‐－—「」『』（）()]/g, "");
+  };
+
+  /* 参考リンク（照合に使ったウィキペディアの記事） */
+  WH.srcOf = function (kind, key) {
+    const t = window.WH_SRC && WH_SRC[kind] && WH_SRC[kind][key];
+    if (!t) return null;
+    const search = t[0] === "?", title = search ? t.slice(1) : t;
+    const url = search
+      ? "https://ja.wikipedia.org/w/index.php?search=" + encodeURIComponent(title) + "&go=" + encodeURIComponent("表示")
+      : "https://ja.wikipedia.org/wiki/" + encodeURIComponent(title.replace(/ /g, "_"));
+    return { title, url, search };
+  };
+  WH.srcHtml = function (kind, key) {
+    const s = WH.srcOf(kind, key);
+    if (!s) return "";
+    return `<div class="src">参考：<a href="${s.url}" target="_blank" rel="noopener">ウィキペディア「${WH.esc(s.title)}」${s.search ? "（検索）" : ""}</a></div>`;
+  };
+
+  /* 既読・ブックマーク（このブラウザに保存） */
+  WH.marks = (function () {
+    const read = new Set(WH.store.get("read", []));
+    const bm = new Set(WH.store.get("bm", []));
+    return {
+      isRead: id => read.has(id),
+      markRead(id) { if (!read.has(id)) { read.add(id); WH.store.set("read", [...read]); WH.emit("marks"); } },
+      readCount: ids => ids.filter(id => read.has(id)).length,
+      clearRead() { read.clear(); WH.store.set("read", []); WH.emit("marks"); },
+      isBm: key => bm.has(key),
+      toggleBm(key) { bm.has(key) ? bm.delete(key) : bm.add(key); WH.store.set("bm", [...bm]); WH.emit("marks"); return bm.has(key); },
+      bms: () => [...bm]
+    };
+  })();
+  /* ブックマークのボタン（key：e:出来事ID / t:用語 / p:人物） */
+  WH.bmBtn = function (key) {
+    const on = WH.marks.isBm(key);
+    return `<button class="bm${on ? " on" : ""}" data-bm="${WH.esc(key)}" title="${on ? "ブックマークを外す" : "ブックマークする"}">${on ? "★" : "☆"}</button>`;
+  };
+
+  /* 人物の生没年（はっきりしない人物は「ごろ」） */
+  WH.lifeOf = function (p) {
+    if (!p || !p.l) return "";
+    const f = y => y == null ? "?" : WH.fmtYear(y) + (p.lc ? "ごろ" : "");
+    return f(p.l[0]) + "〜" + f(p.l[1]);
+  };
+
   /* イベント発行 */
   const subs = {};
   WH.on = function (ev, fn) { (subs[ev] = subs[ev] || []).push(fn); };
